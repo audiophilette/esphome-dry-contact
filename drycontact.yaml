@@ -1,0 +1,159 @@
+
+esphome:
+  name: esphome-dry-contact
+  friendly_name: ESPHome Dry Contact
+  on_boot:
+    priority: -100
+    then:
+      - wait_until:
+          condition:
+            lambda: 'return id(ble_radio).is_active();'
+          timeout: 5s
+
+      - delay: 500ms
+
+      - if:
+          condition:
+            lambda: 'return id(ble_radio).is_active();'
+          then:
+            - logger.log: "Bluetooth ready"
+            - component.update: fuel_gauge
+          else:
+            - logger.log: "ERROR: Bluetooth initialization timed out"
+
+      - script.execute: sleep_timer
+          
+esp32:
+  board: adafruit_feather_esp32c6
+  variant: ESP32C6
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_MBEDTLS_CCM_C: "y"
+      CONFIG_ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS: "n"
+
+
+logger:
+  level: DEBUG
+  hardware_uart: USB_SERIAL_JTAG
+
+# BTHome Bluetooth transmitter
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/johnrosshunt/esphome-bthome
+      ref: event-handler-fix
+    components: [bthome]
+    refresh: 0s
+
+switch:
+  - platform: gpio
+    id: i2c_power
+    pin: GPIO20
+    restore_mode: ALWAYS_ON
+    internal: true
+    setup_priority: 1200
+
+# Onboard I2C bus
+i2c:
+  sda: GPIO19
+  scl: GPIO18
+  scan: false
+  frequency: 100kHz
+
+# Onboard battery fuel gauge
+sensor:
+  - platform: max17048
+    id: fuel_gauge
+    address: 0x36
+    update_interval: never
+
+    battery_voltage:
+      name: "Battery Voltage"
+      id: battery_voltage
+      accuracy_decimals: 3
+
+    battery_level:
+      name: "Battery Level"
+      id: battery_level
+      accuracy_decimals: 0
+      filters:
+        - clamp:
+            min_value: 0
+            max_value: 100
+
+# Float switch with external 100K pull-up
+
+binary_sensor:
+  - platform: gpio
+    name: "Float Switch"
+    id: float_switch
+    use_interrupt: false
+    pin:
+      number: GPIO7
+      allow_other_uses: true
+      mode:
+        input: true
+        pullup: false
+        pulldown: false
+      inverted: true
+
+    filters:
+      - delayed_on: 50ms
+      - delayed_off: 50ms
+
+    on_press:
+      - logger.log: "FLOAT SWITCH CLOSED"
+      - script.execute: sleep_timer
+
+    on_release:
+      - logger.log: "FLOAT SWITCH OPEN"
+      - script.execute: sleep_timer
+
+
+# Bluetooth LE advertisements
+esp32_ble:
+  id: ble_radio
+  enable_on_boot: true
+  
+
+bthome:
+  min_interval: 1s
+  max_interval: 1s
+  tx_power: 6
+  trigger_based: true
+
+  sensors:
+    - type: battery
+      id: battery_level
+      advertise_immediately: true
+
+    - type: voltage
+      id: battery_voltage
+      advertise_immediately: true
+
+  binary_sensors:
+    - type: generic_boolean
+      id: float_switch
+      advertise_immediately: false
+
+deep_sleep:
+  id: sleep_controller
+  sleep_duration: 15min
+  wakeup_pin:
+    number: GPIO7
+    inverted: true
+    allow_other_uses: true
+  wakeup_pin_mode: INVERT_WAKEUP
+
+script:
+  - id: sleep_timer
+    mode: restart
+    then:
+      - logger.log: "Sleep countdown started/reset"
+      - delay: 5s
+      - logger.log: "Inactivity timeout - entering deep sleep"
+      - deep_sleep.enter: sleep_controller
+
+
