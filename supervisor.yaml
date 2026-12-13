@@ -1,0 +1,18 @@
+
+template:
+  - binary_sensor:
+      - name: "Supervised Dry Contact"
+        unique_id: supervised_dry_contact
+        device_class: opening
+
+        state: >
+          {{ is_state('binary_sensor.dry_contact_generic_boolean', 'on') }}
+
+        availability: >
+          {% set s = states.sensor.dry_contact_battery %}
+          {{ s is defined
+             and s is not none
+             and has_value(s.entity_id)
+             and (now() - s.last_reported).total_seconds() < 10800
+             and has_value('binary_sensor.toilet_sensor_test_generic_boolean') }}
+

@@ -149,7 +149,7 @@ bthome:
 
 deep_sleep:
   id: sleep_controller
-  sleep_duration: 15min
+  sleep_duration: 1h
   wakeup_pin:
     number: GPIO7
     inverted: true
