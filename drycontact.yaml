@@ -1,7 +1,7 @@
 
 esphome:
-  name: esphome-dry-contact
-  friendly_name: ESPHome Dry Contact
+  name: toilet-sensor-test
+  friendly_name: Toilet Sensor Test
   on_boot:
     priority: -100
     then:
@@ -105,12 +105,21 @@ binary_sensor:
 
     on_press:
       - logger.log: "FLOAT SWITCH CLOSED"
+      - if:
+          condition:
+            lambda: 'return id(ble_radio).is_active();'
+          then:
+            - component.update: fuel_gauge
       - script.execute: sleep_timer
 
     on_release:
       - logger.log: "FLOAT SWITCH OPEN"
+      - if:
+          condition:
+            lambda: 'return id(ble_radio).is_active();'
+          then:
+            - component.update: fuel_gauge
       - script.execute: sleep_timer
-
 
 # Bluetooth LE advertisements
 esp32_ble:
@@ -152,7 +161,7 @@ script:
     mode: restart
     then:
       - logger.log: "Sleep countdown started/reset"
-      - delay: 5s
+      - delay: 10s
       - logger.log: "Inactivity timeout - entering deep sleep"
       - deep_sleep.enter: sleep_controller
 
